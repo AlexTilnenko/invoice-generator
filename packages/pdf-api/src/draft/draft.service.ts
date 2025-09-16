@@ -21,8 +21,9 @@ export class DraftService {
     await sql`
         INSERT INTO user_drafts (userName, name, params, updated_at)
         VALUES (${userName}, ${draftName}, ${JSON.stringify(params)}, now())
-        ON CONFLICT (userName, name) DO UPDATE
-        SET params = EXCLUDED.params
+            ON CONFLICT (userName, name) DO UPDATE
+                                                SET params = EXCLUDED.params,
+                                                updated_at = now()
     `;
   }
 
@@ -34,18 +35,35 @@ export class DraftService {
     draftName: string;
   }): Promise<DraftDetails | null> {
     const res = await sql<Array<{ params: string }>>`
-        SELECT params 
-        FROM user_drafts 
-        WHERE userName = ${userName} 
-        AND name = ${draftName} 
+        SELECT params
+        FROM user_drafts
+        WHERE userName = ${userName} AND name = ${draftName}
     `;
 
-    if (!res || res.length === 0) {
-      return null;
-    }
+    if (!res || res.length === 0) return null;
 
-    const [{ params }] = res;
+    return {
+      userName,
+      name: draftName,
+      params: JSON.parse(res[0].params) as object,
+    };
+  }
 
-    return { userName, name: draftName, params: JSON.parse(params) as object };
+  async getDraftsByUser(userName: string): Promise<DraftDetails[]> {
+    const res = await sql<
+      Array<{ name: string; params: string; updated_at: string }>
+    >`
+        SELECT name, params, updated_at
+        FROM user_drafts
+        WHERE userName = ${userName}
+        ORDER BY updated_at DESC
+    `;
+
+    return res.map((row) => ({
+      userName,
+      name: row.name,
+      params: JSON.parse(row.params) as object,
+      updatedAt: row.updated_at,
+    }));
   }
 }
